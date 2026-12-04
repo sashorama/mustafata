@@ -159,7 +159,7 @@ export class BeatEmUpEngine {
     this.player = {
       def,
       x: 160,
-      y: 430,
+      y: 470,
       z: 0,
       vx: 0,
       vy: 0,

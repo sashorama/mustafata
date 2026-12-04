@@ -138,6 +138,9 @@ const HAND_ANCHORS = {
   gunner: { nx: 0.42, ny: -0.77 },
   boss1: { nx: 0.41, ny: -0.71 },
   boss2: { nx: 0.41, ny: -0.71 },
+  raptor: { nx: 0.44, ny: -0.78 },
+  triceratops: { nx: 0.48, ny: -0.68 },
+  boss3: { nx: 0.46, ny: -0.74 },
 };
 
 function drawMuzzleFlash(ctx, x, y) {
@@ -443,7 +446,9 @@ export function drawEnemy(ctx, e, time, images = {}) {
   const sc = e.scale || 1;
 
   const shadowScale = Math.max(0.55, 1 - z / 240);
-  drawShadow(ctx, x, y + 4, (e.isDino ? 46 : 32) * sc * shadowScale, 11 * sc * shadowScale);
+  const shadowRx =
+    e.type === 'boss3' ? 70 : e.type === 'triceratops' ? 62 : e.type === 'raptor' ? 50 : 32;
+  drawShadow(ctx, x, y + 4, shadowRx * sc * shadowScale, (e.isDino ? 13 : 11) * sc * shadowScale);
 
   if (e.dead && Math.floor(time * 18) % 2 === 0) return;
 
@@ -473,18 +478,27 @@ export function drawEnemy(ctx, e, time, images = {}) {
   }
 
   if (e.state === 'knockdown') {
-    ctx.rotate(-f * Math.PI * 0.48);
-    ctx.translate(0, -22);
+    if (e.isDino) {
+      // Horizontal dinosaurs recoil backward onto their haunches instead of standing on their nose
+      ctx.rotate(-f * 0.34);
+      ctx.translate(0, -8);
+    } else {
+      ctx.rotate(-f * Math.PI * 0.48);
+      ctx.translate(0, -22);
+    }
   }
 
   ctx.scale(f, 1);
 
   const flash = e.hitFlash > 0;
   const isMoving = Math.abs(e.vx) > 8 || Math.abs(e.vy) > 8;
-  const walk = isMoving ? Math.sin(time * 12) : 0;
-  const bob = isMoving ? Math.abs(walk) * 5.5 : Math.sin(time * 5) * 1.5;
+  const isQuadruped = e.type === 'triceratops';
+  const walk = isMoving ? Math.sin(time * (isQuadruped ? 10 : 12)) : 0;
+  const bob = isMoving
+    ? Math.abs(walk) * (isQuadruped ? 3.2 : 5.5)
+    : Math.sin(time * 5) * 1.5;
 
-  let tilt = isMoving ? walk * 0.055 : 0;
+  let tilt = isMoving ? walk * (isQuadruped ? 0.025 : 0.055) : 0;
   let lungeX = 0;
   let scaleX = 1;
   let scaleY = 1;
@@ -495,7 +509,7 @@ export function drawEnemy(ctx, e, time, images = {}) {
   if (e.state === 'attack') {
     const anim = computeAttackAnim('attack', e.stateTimer, e.stateDur || 0.36, e.isBoss ? 3 : 1);
     lungeX = anim.lungeX;
-    tilt = anim.tilt;
+    tilt = isQuadruped ? anim.tilt * 0.45 : anim.tilt;
     scaleX = anim.scaleX;
     scaleY = anim.scaleY;
     weaponAngle = anim.weaponAngle;
@@ -503,7 +517,7 @@ export function drawEnemy(ctx, e, time, images = {}) {
     showGhost = e.isBoss && anim.showGhost;
   } else if (e.state === 'hurt') {
     lungeX = -12;
-    tilt = -0.2;
+    tilt = isQuadruped ? -0.1 : -0.2;
     scaleX = 0.89;
     scaleY = 1.08;
   }
@@ -513,11 +527,11 @@ export function drawEnemy(ctx, e, time, images = {}) {
     knife: 114,
     bruiser: 128,
     gunner: 116,
-    raptor: 108,
-    triceratops: 110,
+    raptor: 96,
+    triceratops: 98,
     boss1: 146,
     boss2: 124,
-    boss3: 162,
+    boss3: 158,
   };
   const targetH = baseHeights[e.type] || 116;
 

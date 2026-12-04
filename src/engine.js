@@ -181,6 +181,8 @@ export class BeatEmUpEngine {
       maxHp: def.maxHp,
       state: 'idle',
       stateTimer: 0,
+      stateDur: 0.2,
+      muzzleFlash: 0,
       comboStep: 0,
       comboWindow: 0,
       dashing: false,
@@ -337,6 +339,7 @@ export class BeatEmUpEngine {
     const p = this.player;
     if (p.invuln > 0) p.invuln -= dt;
     if (p.hitFlash > 0) p.hitFlash -= dt;
+    if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
     if (p.comboWindow > 0) p.comboWindow -= dt;
     else p.comboStep = 0;
 
@@ -432,12 +435,14 @@ export class BeatEmUpEngine {
         // Picked up weapon/item
       } else if (p.z > 8) {
         p.state = 'jumpKick';
+        p.stateDur = 0.28;
         p.stateTimer = 0.28;
         p.hasHitThisSwing.clear();
         audio.play('dash');
       } else if (p.dashing) {
         p.state = 'dashKick';
-        p.stateTimer = 0.32;
+        p.stateDur = 0.34;
+        p.stateTimer = 0.34;
         p.vx = p.facing * (p.def.dashSpeed * 1.12);
         p.vy = 0;
         p.vz = 170;
@@ -449,7 +454,8 @@ export class BeatEmUpEngine {
         p.comboStep = p.comboWindow > 0 ? (p.comboStep % 3) + 1 : 1;
         p.comboWindow = 0.55;
         p.state = 'attack';
-        p.stateTimer = p.comboStep === 3 ? 0.28 : 0.19;
+        p.stateDur = p.comboStep === 3 ? 0.30 : 0.20;
+        p.stateTimer = p.stateDur;
         p.vx = p.facing * (p.comboStep === 3 ? 115 : 55);
         p.vy = 0;
         p.hasHitThisSwing.clear();
@@ -530,7 +536,9 @@ export class BeatEmUpEngine {
     const p = this.player;
     const w = p.weapon;
     p.state = 'attack';
-    p.stateTimer = w.kind === 'smg' ? 0.12 : 0.26;
+    p.stateDur = w.kind === 'smg' ? 0.14 : 0.28;
+    p.stateTimer = p.stateDur;
+    p.muzzleFlash = w.kind === 'dynamite' ? 0 : 0.12;
     w.ammo--;
 
     if (w.kind === 'shotgun') {
@@ -1037,7 +1045,8 @@ export class BeatEmUpEngine {
   performEnemyAttack(e) {
     const p = this.player;
     e.state = 'attack';
-    e.stateTimer = e.isBoss ? 0.44 : 0.34;
+    e.stateDur = e.isBoss ? 0.46 : 0.36;
+    e.stateTimer = e.stateDur;
     e.aiCooldown = e.enraged ? 0.72 : e.isBoss ? 1.05 : 1.25 + Math.random() * 0.6;
     e.telegraph = 0.16;
 

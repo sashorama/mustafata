@@ -504,7 +504,156 @@ function drawBrawlerBody(ctx, cfg, pose, bob, flash, time) {
   ctx.stroke();
 }
 
-function drawPixelSprite(ctx, img, targetH, opts = {}) {
+// Exact normalized forward-fist grip offsets measured from the 16-bit sprites
+const HAND_ANCHORS = {
+  tariq: { nx: 0.42, ny: -0.77 },
+  knox: { nx: 0.42, ny: -0.77 },
+  vega: { nx: 0.41, ny: -0.71 },
+  punk: { nx: 0.41, ny: -0.71 },
+  knife: { nx: 0.42, ny: -0.77 },
+  bruiser: { nx: 0.42, ny: -0.77 },
+  gunner: { nx: 0.42, ny: -0.77 },
+  boss1: { nx: 0.41, ny: -0.71 },
+  boss2: { nx: 0.41, ny: -0.71 },
+};
+
+function drawMuzzleFlash(ctx, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#ff8c1a';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(18, -11);
+  ctx.lineTo(12, -3);
+  ctx.lineTo(28, 0);
+  ctx.lineTo(12, 3);
+  ctx.lineTo(18, 11);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff9c4';
+  ctx.beginPath();
+  ctx.arc(7, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawStrikeImpactCone(ctx, x, y, heavy, isKick) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Kinetic Capcom speed-lines & shockwave burst
+  ctx.strokeStyle = heavy ? 'rgba(255, 130, 32, 0.95)' : 'rgba(255, 236, 120, 0.92)';
+  ctx.lineWidth = heavy ? 4.5 : 3;
+  for (let i = -2; i <= 2; i++) {
+    const sy = i * (heavy ? 8 : 6);
+    const len = (heavy ? 36 : 26) - Math.abs(i) * 5;
+    ctx.beginPath();
+    ctx.moveTo(-6, sy * 0.4);
+    ctx.lineTo(len, sy);
+    ctx.stroke();
+  }
+  // Bright punch/kick shockwave crescent
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = heavy ? 5 : 3.5;
+  ctx.beginPath();
+  ctx.arc(8, 0, heavy ? 28 : 20, -0.95, 0.95);
+  ctx.stroke();
+
+  if (heavy || isKick) {
+    ctx.strokeStyle = 'rgba(255, 215, 70, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(16, 0, heavy ? 38 : 28, -0.75, 0.75);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawHeldWeapon(ctx, kind, hx, hy, swingAngle, muzzleFlash, scale = 1.0) {
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(swingAngle);
+
+  // Offset weapon so the handle/grip sits right inside (0, 0) where the fist is!
+  const gripOffsets = {
+    pipe: { ox: 4, oy: 0 },
+    knife: { ox: 4, oy: 0 },
+    shotgun: { ox: 4, oy: 1 },
+    smg: { ox: 2, oy: 2 },
+    dynamite: { ox: 0, oy: 0 },
+    chain: { ox: 2, oy: 0 },
+    tonfa: { ox: 4, oy: 0 },
+  };
+  const go = gripOffsets[kind] || { ox: 2, oy: 0 };
+  drawWeaponIcon(ctx, kind, go.ox, go.oy, 1, scale);
+
+  // Draw clenched fingers/knuckles OVER the weapon handle so it is visibly held in hand!
+  ctx.fillStyle = '#dca074';
+  ctx.strokeStyle = '#0c0a0e';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(-4, -3.5, 8, 7, 2.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Gun muzzle flash at barrel tip
+  if (muzzleFlash > 0 && (kind === 'shotgun' || kind === 'smg')) {
+    drawMuzzleFlash(ctx, kind === 'shotgun' ? 38 * scale : 31 * scale, -2);
+  }
+  ctx.restore();
+}
+
+function computeAttackAnim(state, stateTimer, stateDur, comboStep) {
+  const dur = Math.max(0.08, stateDur || 0.24);
+  const prog = Math.max(0, Math.min(1, 1 - stateTimer / dur));
+  let lungeX = 0;
+  let tilt = 0;
+  let scaleX = 1;
+  let scaleY = 1;
+  let weaponAngle = -0.15;
+  let showStrike = false;
+  let showGhost = false;
+
+  if (state === 'attack') {
+    if (prog < 0.22) {
+      // Wind-up crouch & pullback
+      const t = prog / 0.22;
+      lungeX = -8 * t;
+      tilt = -0.12 * t;
+      scaleX = 0.94;
+      scaleY = 1.04;
+      weaponAngle = -1.15 * t;
+    } else if (prog < 0.68) {
+      // Explosive snap impact!
+      const t = (prog - 0.22) / 0.46;
+      const snap = Math.sin(t * Math.PI);
+      const power = comboStep === 3 ? 28 : comboStep === 2 ? 22 : 18;
+      lungeX = power * (0.45 + 0.55 * snap);
+      tilt = comboStep === 3 ? -0.14 * snap : 0.16 * snap;
+      scaleX = 1 + 0.12 * snap;
+      scaleY = 1 - 0.06 * snap;
+      weaponAngle = -1.1 + t * 2.05; // crisp 115-degree downward slash!
+      showStrike = true;
+      showGhost = true;
+    } else {
+      // Smooth follow-through recovery
+      const t = (prog - 0.68) / 0.32;
+      lungeX = 10 * (1 - t);
+      tilt = 0.08 * (1 - t);
+      weaponAngle = 0.95 * (1 - t) - 0.15 * t;
+    }
+  } else if (state === 'dashKick' || state === 'jumpKick') {
+    lungeX = 22;
+    tilt = -0.28;
+    scaleX = 1.14;
+    scaleY = 0.92;
+    showStrike = true;
+    showGhost = true;
+  }
+
+  return { lungeX, tilt, scaleX, scaleY, weaponAngle, showStrike, showGhost };
+}
+
+function drawPixelSpriteWithGear(ctx, img, targetH, opts = {}) {
   const {
     bob = 0,
     tilt = 0,
@@ -512,11 +661,31 @@ function drawPixelSprite(ctx, img, targetH, opts = {}) {
     scaleX = 1,
     scaleY = 1,
     flash = false,
+    showGhost = false,
+    anchor = null,
+    weaponKind = null,
+    weaponAngle = -0.15,
+    weaponScale = 1.0,
+    muzzleFlash = 0,
+    showStrike = false,
+    heavyStrike = false,
+    isKick = false,
   } = opts;
 
   const aspect = img.width / img.height;
   const dh = targetH;
   const dw = dh * aspect;
+
+  // Capcom-style translucent motion ghost behind fast lunges / dash-kicks
+  if (showGhost) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.32;
+    ctx.translate(lungeX - 18, -bob);
+    ctx.rotate(tilt * 0.7);
+    ctx.drawImage(img, -dw / 2, -dh + 4, dw, dh);
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -525,9 +694,27 @@ function drawPixelSprite(ctx, img, targetH, opts = {}) {
   ctx.scale(scaleX, scaleY);
 
   if (flash) {
-    ctx.filter = 'brightness(3.2) contrast(1.2)';
+    ctx.filter = 'brightness(3.2) contrast(1.25)';
   }
   ctx.drawImage(img, -dw / 2, -dh + 4, dw, dh);
+  ctx.filter = 'none';
+
+  // Exact fist coordinates INSIDE the sprite's own transformed coordinate space!
+  const hx = anchor ? anchor.nx * dw : dw * 0.41;
+  const hy = anchor ? anchor.ny * dh + 4 : -dh * 0.74 + 4;
+
+  // Render held weapon locked directly to the fighter's fist
+  if (weaponKind) {
+    drawHeldWeapon(ctx, weaponKind, hx, hy, weaponAngle, muzzleFlash, weaponScale);
+  }
+
+  // Render crisp kinetic strike burst right at the fist or extended foot
+  if (showStrike) {
+    const sx = isKick ? dw * 0.48 : hx + (weaponKind ? 24 : 10);
+    const sy = isKick ? -dh * 0.34 : hy;
+    drawStrikeImpactCone(ctx, sx, sy, heavyStrike, isKick);
+  }
+
   ctx.restore();
 }
 
@@ -572,47 +759,54 @@ export function drawHero(ctx, p, time, images = {}) {
 
   const isMoving = Math.abs(p.vx) > 10 || Math.abs(p.vy) > 10;
   const walk = isMoving ? Math.sin(time * (p.dashing ? 22 : 14)) : 0;
-  const bob = p.state === 'idle' ? Math.sin(time * 5.5) * 2 : Math.abs(walk) * 5.5;
+  const bob = p.state === 'idle' ? Math.sin(time * 5.5) * 2 : Math.abs(walk) * 6;
   const flash = p.hitFlash > 0;
 
-  let tilt = p.dashing ? 0.14 : isMoving ? walk * 0.05 : 0;
+  let tilt = p.dashing ? 0.14 : isMoving ? walk * 0.06 : 0;
   let lungeX = 0;
-  let scaleX = 1;
-  let scaleY = p.state === 'idle' ? 1 + Math.sin(time * 5.5) * 0.015 : 1;
+  let scaleX = isMoving ? 1 + Math.abs(walk) * 0.04 : 1;
+  let scaleY = p.state === 'idle' ? 1 + Math.sin(time * 5.5) * 0.015 : isMoving ? 1 - Math.abs(walk) * 0.03 : 1;
+  let weaponAngle = -0.15;
+  let showStrike = false;
+  let showGhost = p.dashing || p.state === 'special';
 
-  if (p.state === 'attack') {
-    lungeX = p.comboStep === 3 ? 22 : 14;
-    tilt = p.comboStep === 3 ? -0.1 : 0.12;
-    scaleX = 1.09;
-    scaleY = 0.96;
-  } else if (p.state === 'dashKick' || p.state === 'jumpKick') {
-    lungeX = 18;
-    tilt = -0.26;
-    scaleX = 1.12;
-    scaleY = 0.94;
+  if (p.state === 'attack' || p.state === 'dashKick' || p.state === 'jumpKick') {
+    const anim = computeAttackAnim(p.state, p.stateTimer, p.stateDur, p.comboStep);
+    lungeX = anim.lungeX;
+    tilt = anim.tilt;
+    scaleX = anim.scaleX;
+    scaleY = anim.scaleY;
+    weaponAngle = anim.weaponAngle;
+    showStrike = anim.showStrike;
+    showGhost = anim.showGhost;
   } else if (p.state === 'hurt') {
-    lungeX = -10;
-    tilt = -0.18;
+    lungeX = -12;
+    tilt = -0.22;
+    scaleX = 0.90;
+    scaleY = 1.07;
   }
 
   const heroH = p.def.id === 'knox' ? 124 : p.def.id === 'vega' ? 114 : 118;
+  const isRanged = p.weapon && (p.weapon.kind === 'shotgun' || p.weapon.kind === 'smg');
 
   if (spriteImg) {
-    drawPixelSprite(ctx, spriteImg, heroH, { bob, tilt, lungeX, scaleX, scaleY, flash });
-  }
-
-  // Weapon in hand
-  if (p.weapon && p.state !== 'knockdown') {
-    drawWeaponIcon(ctx, p.weapon.kind, 34 + lungeX, -68 - bob, 1, 1.1);
-  }
-
-  // Kinetic CPS-1 punch / kick slash arc
-  if ((p.state === 'attack' || p.state === 'dashKick' || p.state === 'jumpKick') && p.stateTimer > 0.06) {
-    ctx.strokeStyle = p.comboStep === 3 ? 'rgba(255, 140, 40, 0.92)' : 'rgba(255, 236, 120, 0.88)';
-    ctx.lineWidth = p.comboStep === 3 ? 8 : 5;
-    ctx.beginPath();
-    ctx.arc(24 + lungeX, -60 - bob, p.comboStep === 3 ? 46 : 36, -0.85, 0.85);
-    ctx.stroke();
+    drawPixelSpriteWithGear(ctx, spriteImg, heroH, {
+      bob,
+      tilt,
+      lungeX: isRanged && p.muzzleFlash > 0 ? -6 : lungeX,
+      scaleX,
+      scaleY,
+      flash,
+      showGhost,
+      anchor: HAND_ANCHORS[p.def.id],
+      weaponKind: p.weapon && p.state !== 'knockdown' ? p.weapon.kind : null,
+      weaponAngle: isRanged ? (p.muzzleFlash > 0 ? -0.18 : 0) : weaponAngle,
+      weaponScale: 1.05,
+      muzzleFlash: p.muzzleFlash || 0,
+      showStrike: showStrike && !isRanged,
+      heavyStrike: p.comboStep === 3 || p.state === 'dashKick' || p.state === 'jumpKick',
+      isKick: p.state === 'dashKick' || p.state === 'jumpKick' || p.comboStep === 3,
+    });
   }
 
   ctx.restore();
@@ -665,21 +859,30 @@ export function drawEnemy(ctx, e, time, images = {}) {
   const flash = e.hitFlash > 0;
   const isMoving = Math.abs(e.vx) > 8 || Math.abs(e.vy) > 8;
   const walk = isMoving ? Math.sin(time * 12) : 0;
-  const bob = isMoving ? Math.abs(walk) * 5 : Math.sin(time * 5) * 1.5;
+  const bob = isMoving ? Math.abs(walk) * 5.5 : Math.sin(time * 5) * 1.5;
 
-  let tilt = isMoving ? walk * 0.05 : 0;
+  let tilt = isMoving ? walk * 0.055 : 0;
   let lungeX = 0;
   let scaleX = 1;
   let scaleY = 1;
+  let weaponAngle = -0.1;
+  let showStrike = false;
+  let showGhost = false;
 
   if (e.state === 'attack') {
-    lungeX = 18;
-    tilt = 0.13;
-    scaleX = 1.1;
-    scaleY = 0.95;
+    const anim = computeAttackAnim('attack', e.stateTimer, e.stateDur || 0.36, e.isBoss ? 3 : 1);
+    lungeX = anim.lungeX;
+    tilt = anim.tilt;
+    scaleX = anim.scaleX;
+    scaleY = anim.scaleY;
+    weaponAngle = anim.weaponAngle;
+    showStrike = anim.showStrike;
+    showGhost = e.isBoss && anim.showGhost;
   } else if (e.state === 'hurt') {
-    lungeX = -10;
-    tilt = -0.16;
+    lungeX = -12;
+    tilt = -0.2;
+    scaleX = 0.89;
+    scaleY = 1.08;
   }
 
   const baseHeights = {
@@ -687,38 +890,45 @@ export function drawEnemy(ctx, e, time, images = {}) {
     knife: 114,
     bruiser: 128,
     gunner: 116,
-    raptor: 104,
-    triceratops: 102,
+    raptor: 108,
+    triceratops: 110,
     boss1: 146,
     boss2: 124,
-    boss3: 158,
+    boss3: 162,
   };
   const targetH = baseHeights[e.type] || 116;
 
+  const enemyWeapon =
+    e.state === 'knockdown'
+      ? null
+      : e.type === 'knife'
+      ? 'knife'
+      : e.type === 'gunner'
+      ? 'shotgun'
+      : e.type === 'boss1'
+      ? 'chain'
+      : e.type === 'boss2'
+      ? 'tonfa'
+      : null;
+
   if (spriteImg) {
-    drawPixelSprite(ctx, spriteImg, targetH, { bob, tilt, lungeX, scaleX, scaleY, flash });
-  }
-
-  // Villain / Boss held weapons
-  if (e.state !== 'knockdown') {
-    if (e.type === 'knife') {
-      drawWeaponIcon(ctx, 'knife', 34 + lungeX, -66 - bob, 1, 1.0);
-    } else if (e.type === 'gunner') {
-      drawWeaponIcon(ctx, 'shotgun', 28 + lungeX, -66 - bob, 1, 1.05);
-    } else if (e.type === 'boss1') {
-      drawWeaponIcon(ctx, 'chain', 42 + lungeX, -76 - bob, 1, 1.2);
-    } else if (e.type === 'boss2') {
-      drawWeaponIcon(ctx, 'tonfa', 36 + lungeX, -68 - bob, 1, 1.1);
-    }
-  }
-
-  // Attack swing arc for enemies/bosses
-  if (e.state === 'attack' && e.stateTimer > 0.12) {
-    ctx.strokeStyle = e.isBoss ? 'rgba(255, 86, 48, 0.9)' : 'rgba(255, 224, 102, 0.8)';
-    ctx.lineWidth = e.isBoss ? 7 : 4;
-    ctx.beginPath();
-    ctx.arc(26 + lungeX, -62 - bob, e.isBoss ? 52 : 34, -0.75, 0.75);
-    ctx.stroke();
+    drawPixelSpriteWithGear(ctx, spriteImg, targetH, {
+      bob,
+      tilt,
+      lungeX: e.type === 'gunner' && e.state === 'attack' ? -5 : lungeX,
+      scaleX,
+      scaleY,
+      flash,
+      showGhost,
+      anchor: HAND_ANCHORS[e.type],
+      weaponKind: enemyWeapon,
+      weaponAngle: e.type === 'gunner' ? 0 : weaponAngle,
+      weaponScale: e.type === 'boss1' ? 1.15 : 1.0,
+      muzzleFlash: e.type === 'gunner' && e.state === 'attack' && e.stateTimer > 0.2 ? 0.1 : 0,
+      showStrike: showStrike && e.type !== 'gunner',
+      heavyStrike: e.isBoss || e.isDino || e.type === 'bruiser',
+      isKick: false,
+    });
   }
 
   ctx.restore();

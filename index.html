@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MUSTAFATA: Chrome &amp; Claw — Arcade Beat 'Em Up</title>
+  <meta name="description" content="A playable 1993 Capcom CPS-1 style 2.5D arcade beat 'em up featuring original heroes, dinosaurs, weapons, chrome muscle cars, and multi-phase bosses." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Chakra+Petch:wght@600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="cabinet-shell">
+    <header class="marquee-bar">
+      <div class="marquee-brand">
+        <span class="marquee-badge">CPS-1 TRIBUTE</span>
+        <h1 class="marquee-title">MUSTAFATA: CHROME &amp; CLAW</h1>
+      </div>
+      <div class="marquee-controls">
+        <button id="btnCrt" class="arcade-chip active" type="button" title="Toggle CRT Scanlines">CRT: ON</button>
+        <button id="btnSound" class="arcade-chip active" type="button" title="Toggle Audio">SFX/BGM: ON</button>
+        <button id="btnPause" class="arcade-chip" type="button" title="Pause Game (P)">PAUSE</button>
+      </div>
+    </header>
+
+    <main class="screen-frame">
+      <div class="viewport-wrap" id="viewportWrap">
+        <canvas id="gameCanvas" width="960" height="540" aria-label="Mustafata Chrome and Claw Arcade Game"></canvas>
+        <div class="crt-overlay" id="crtOverlay" aria-hidden="true"></div>
+
+        <!-- TITLE SCREEN OVERLAY -->
+        <section id="screenTitle" class="overlay-screen active">
+          <img class="title-bg" src="assets/title_art.jpg" alt="Chrome and Claw Key Art" />
+          <div class="title-vignette"></div>
+          <div class="title-content">
+            <div class="title-kicker">YEAR 2513 • SUNKEN HIGHWAY</div>
+            <div class="title-logo-wrap">
+              <div class="title-logo-top">MUSTAFATA</div>
+              <div class="title-logo-sub">CHROME &amp; CLAW</div>
+            </div>
+            <div class="title-actions">
+              <button id="btnStartGame" class="btn-arcade-primary" type="button">INSERT COIN / PRESS START</button>
+            </div>
+            <div class="title-footer-row">
+              <span>1P ARCADE • 3 STAGES • 3 HEROES • 3 BOSSES</span>
+              <span class="blink-text">PRESS ENTER OR CLICK START</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- CHARACTER SELECT OVERLAY -->
+        <section id="screenSelect" class="overlay-screen">
+          <div class="select-panel">
+            <div class="select-header">
+              <span class="select-tag">PLAYER 1</span>
+              <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
+              <span class="select-hint">A/D or ◀/▶ TO SELECT • ENTER TO FIGHT</span>
+            </div>
+
+            <div class="hero-grid" id="heroGrid">
+              <button class="hero-card selected" data-hero="tariq" type="button">
+                <div class="hero-portrait-frame">
+                  <img src="assets/portrait_tariq.jpg" alt="Tariq" />
+                  <span class="hero-role">SPEED / STRIKER</span>
+                </div>
+                <div class="hero-info">
+                  <div class="hero-name">TARIQ</div>
+                  <div class="hero-tagline">Flying Dash-Kick &amp; Hurricane Spin</div>
+                  <div class="stat-list">
+                    <div class="stat-row"><span>SPD</span><div class="stat-bar"><i style="width: 95%"></i></div></div>
+                    <div class="stat-row"><span>PWR</span><div class="stat-bar"><i style="width: 72%"></i></div></div>
+                    <div class="stat-row"><span>RNG</span><div class="stat-bar"><i style="width: 85%"></i></div></div>
+                  </div>
+                </div>
+              </button>
+
+              <button class="hero-card" data-hero="vega" type="button">
+                <div class="hero-portrait-frame">
+                  <img src="assets/portrait_vega.jpg" alt="Vega" />
+                  <span class="hero-role">TECH / BALANCED</span>
+                </div>
+                <div class="hero-info">
+                  <div class="hero-name">VEGA</div>
+                  <div class="hero-tagline">Wrench Cyclone &amp; Weapon Specialist</div>
+                  <div class="stat-list">
+                    <div class="stat-row"><span>SPD</span><div class="stat-bar"><i style="width: 82%"></i></div></div>
+                    <div class="stat-row"><span>PWR</span><div class="stat-bar"><i style="width: 82%"></i></div></div>
+                    <div class="stat-row"><span>RNG</span><div class="stat-bar"><i style="width: 92%"></i></div></div>
+                  </div>
+                </div>
+              </button>
+
+              <button class="hero-card" data-hero="knox" type="button">
+                <div class="hero-portrait-frame">
+                  <img src="assets/portrait_knox.jpg" alt="Knox" />
+                  <span class="hero-role">POWER / BRAWLER</span>
+                </div>
+                <div class="hero-info">
+                  <div class="hero-name">KNOX</div>
+                  <div class="hero-tagline">Seismic Slam &amp; Heavy Haymaker</div>
+                  <div class="stat-list">
+                    <div class="stat-row"><span>SPD</span><div class="stat-bar"><i style="width: 68%"></i></div></div>
+                    <div class="stat-row"><span>PWR</span><div class="stat-bar"><i style="width: 98%"></i></div></div>
+                    <div class="stat-row"><span>RNG</span><div class="stat-bar"><i style="width: 78%"></i></div></div>
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            <div class="select-footer">
+              <button id="btnBackTitle" class="btn-arcade-secondary" type="button">BACK</button>
+              <button id="btnConfirmHero" class="btn-arcade-primary" type="button">START MISSION ➔</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAUSE OVERLAY -->
+        <section id="screenPause" class="overlay-screen modal-dim">
+          <div class="modal-box">
+            <h2 class="modal-title">PAUSED</h2>
+            <p class="modal-sub">Catch your breath, fighter.</p>
+            <div class="modal-actions">
+              <button id="btnResume" class="btn-arcade-primary" type="button">RESUME</button>
+              <button id="btnRestartStage" class="btn-arcade-secondary" type="button">RESTART STAGE</button>
+              <button id="btnQuitTitle" class="btn-arcade-secondary" type="button">TITLE SCREEN</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- GAME OVER / CONTINUE OVERLAY -->
+        <section id="screenGameOver" class="overlay-screen modal-dim">
+          <div class="modal-box">
+            <div class="modal-kicker" id="gameOverKicker">KNOCKED OUT</div>
+            <h2 class="modal-title" id="gameOverTitle">CONTINUE?</h2>
+            <div class="continue-count" id="continueCount">9</div>
+            <div class="score-summary" id="gameOverScore">SCORE: 000000</div>
+            <div class="modal-actions">
+              <button id="btnContinue" class="btn-arcade-primary" type="button">USE CREDIT (<span id="creditsLeft">3</span>)</button>
+              <button id="btnGameOverTitle" class="btn-arcade-secondary" type="button">GIVE UP</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VICTORY OVERLAY -->
+        <section id="screenVictory" class="overlay-screen modal-dim">
+          <div class="modal-box victory-box">
+            <div class="modal-kicker">ALL STAGES CLEARED</div>
+            <h2 class="modal-title">MISSION COMPLETE!</h2>
+            <p class="modal-sub">Apex-Rex has fallen. The Chrome Coupe rides into the golden dawn.</p>
+            <div class="score-summary" id="victoryScore">FINAL SCORE: 000000</div>
+            <div class="modal-actions">
+              <button id="btnPlayAgain" class="btn-arcade-primary" type="button">PLAY AGAIN</button>
+              <button id="btnVictoryTitle" class="btn-arcade-secondary" type="button">TITLE SCREEN</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="controls-dock">
+      <div class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>ARROWS</kbd> <span>Move</span></div>
+      <div class="key-group"><kbd>SHIFT</kbd> / <kbd>◀◀</kbd><kbd>▶▶</kbd> <span>Dash</span></div>
+      <div class="key-group"><kbd>J</kbd> / <kbd>Z</kbd> <span>Attack / Pickup</span></div>
+      <div class="key-group"><kbd>K</kbd> / <kbd>X</kbd> <span>Jump</span></div>
+      <div class="key-group"><kbd>L</kbd> / <kbd>C</kbd> / <kbd>SPACE</kbd> <span>Special</span></div>
+      <div class="key-group"><kbd>U</kbd> / <kbd>V</kbd> <span>Throw</span></div>
+      <div class="key-group"><kbd>I</kbd> / <kbd>E</kbd> <span>Chrome Coupe</span></div>
+    </footer>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

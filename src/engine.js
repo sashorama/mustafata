@@ -72,6 +72,18 @@ export class BeatEmUpEngine {
       'assets/portrait_boss1.jpg',
       'assets/portrait_boss2.jpg',
       'assets/portrait_boss3.jpg',
+      'assets/sprite_tariq.png',
+      'assets/sprite_vega.png',
+      'assets/sprite_knox.png',
+      'assets/sprite_punk.png',
+      'assets/sprite_knife.png',
+      'assets/sprite_bruiser.png',
+      'assets/sprite_gunner.png',
+      'assets/sprite_raptor.png',
+      'assets/sprite_triceratops.png',
+      'assets/sprite_boss1.png',
+      'assets/sprite_boss2.png',
+      'assets/sprite_boss3.png',
     ];
     await Promise.all(
       paths.map(
@@ -1202,10 +1214,10 @@ export class BeatEmUpEngine {
       drawables.push({ y: item.y, fn: () => drawPickup(ctx, item, this.time) });
     }
     for (const e of this.enemies) {
-      drawables.push({ y: e.y, fn: () => drawEnemy(ctx, e, this.time) });
+      drawables.push({ y: e.y, fn: () => drawEnemy(ctx, e, this.time, this.images) });
     }
     if (this.player) {
-      drawables.push({ y: this.player.y, fn: () => drawHero(ctx, this.player, this.time) });
+      drawables.push({ y: this.player.y, fn: () => drawHero(ctx, this.player, this.time, this.images) });
     }
     if (this.coupe) {
       drawables.push({ y: this.coupe.y + 4, fn: () => drawChromeCoupe(ctx, this.coupe, this.time) });

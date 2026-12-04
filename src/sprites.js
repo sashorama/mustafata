@@ -504,19 +504,47 @@ function drawBrawlerBody(ctx, cfg, pose, bob, flash, time) {
   ctx.stroke();
 }
 
-export function drawHero(ctx, p, time) {
-  const colors = p.def.colors;
+function drawPixelSprite(ctx, img, targetH, opts = {}) {
+  const {
+    bob = 0,
+    tilt = 0,
+    lungeX = 0,
+    scaleX = 1,
+    scaleY = 1,
+    flash = false,
+  } = opts;
+
+  const aspect = img.width / img.height;
+  const dh = targetH;
+  const dw = dh * aspect;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(lungeX, -bob);
+  ctx.rotate(tilt);
+  ctx.scale(scaleX, scaleY);
+
+  if (flash) {
+    ctx.filter = 'brightness(3.2) contrast(1.2)';
+  }
+  ctx.drawImage(img, -dw / 2, -dh + 4, dw, dh);
+  ctx.restore();
+}
+
+export function drawHero(ctx, p, time, images = {}) {
   const x = p.x;
   const y = p.y;
   const z = p.z;
   const f = p.facing;
 
   const shadowScale = Math.max(0.55, 1 - z / 240);
-  drawShadow(ctx, x, y + 4, 30 * shadowScale, 10 * shadowScale);
+  drawShadow(ctx, x, y + 4, 34 * shadowScale, 11 * shadowScale);
 
   if (p.invuln > 0 && Math.floor(time * 24) % 2 === 0 && p.state !== 'special') {
     return;
   }
+
+  const spriteImg = images[`assets/sprite_${p.def.id}.png`];
 
   ctx.save();
   ctx.translate(x, y - z);
@@ -524,131 +552,73 @@ export function drawHero(ctx, p, time) {
   // Special aura
   if (p.state === 'special') {
     const pulse = 0.5 + 0.5 * Math.sin(time * 36);
-    const grad = ctx.createRadialGradient(0, -48, 10, 0, -48, 84 + pulse * 14);
+    const grad = ctx.createRadialGradient(0, -56, 12, 0, -56, 92 + pulse * 14);
     grad.addColorStop(0, 'rgba(255, 240, 140, 0.85)');
     grad.addColorStop(0.5, 'rgba(240, 125, 36, 0.48)');
     grad.addColorStop(1, 'rgba(217, 56, 41, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, -48, 90 + pulse * 14, 0, Math.PI * 2);
+    ctx.arc(0, -56, 96 + pulse * 14, 0, Math.PI * 2);
     ctx.fill();
   }
 
   if (p.state === 'knockdown') {
     ctx.rotate(-f * Math.PI * 0.48);
-    ctx.translate(0, -18);
+    ctx.translate(0, -24);
   }
 
-  ctx.scale(f, 1);
+  const spinFlip = p.state === 'special' ? (Math.floor(time * 22) % 2 === 0 ? 1 : -1) : 1;
+  ctx.scale(f * spinFlip, 1);
 
   const isMoving = Math.abs(p.vx) > 10 || Math.abs(p.vy) > 10;
-  const walk = isMoving ? Math.sin(time * (p.dashing ? 20 : 12)) : 0;
-  const bob = p.state === 'idle' ? Math.sin(time * 6) * 2 : Math.abs(walk) * 3.5;
-  const bulky = p.def.id === 'knox' ? 1.16 : p.def.id === 'vega' ? 0.92 : 1.02;
+  const walk = isMoving ? Math.sin(time * (p.dashing ? 22 : 14)) : 0;
+  const bob = p.state === 'idle' ? Math.sin(time * 5.5) * 2 : Math.abs(walk) * 5.5;
   const flash = p.hitFlash > 0;
 
-  let bodyLean = p.dashing ? 0.16 : 0.04;
-  // Default athletic fighting stance
-  const pose = {
-    fk: { x: 16 + walk * 12, y: -21 },
-    ff: { x: 15 + walk * 18, y: -2 },
-    bk: { x: -12 - walk * 12, y: -21 },
-    bf: { x: -16 - walk * 18, y: -2 },
-    fe: { x: 22, y: -54 },
-    fh: { x: 30, y: -62 },
-    be: { x: -20, y: -54 },
-    bh: { x: -10, y: -58 },
-  };
+  let tilt = p.dashing ? 0.14 : isMoving ? walk * 0.05 : 0;
+  let lungeX = 0;
+  let scaleX = 1;
+  let scaleY = p.state === 'idle' ? 1 + Math.sin(time * 5.5) * 0.015 : 1;
 
-  if (p.state === 'jump' || z > 6) {
-    pose.fk = { x: 22, y: -28 };
-    pose.ff = { x: 16, y: -12 };
-    pose.bk = { x: -16, y: -30 };
-    pose.bf = { x: -22, y: -16 };
-  }
-  if (p.state === 'jumpKick') {
-    bodyLean = -0.22;
-    pose.fk = { x: 26, y: -32 };
-    pose.ff = { x: 48, y: -24 };
-    pose.bk = { x: -16, y: -24 };
-    pose.bf = { x: -20, y: -12 };
-  } else if (p.state === 'dashKick') {
-    bodyLean = -0.28;
-    pose.fk = { x: 28, y: -38 };
-    pose.ff = { x: 52, y: -34 };
-    pose.fe = { x: -12, y: -54 };
-    pose.fh = { x: -22, y: -48 };
-  } else if (p.state === 'attack') {
-    if (p.comboStep === 1) {
-      bodyLean = 0.14;
-      pose.fe = { x: 28, y: -62 };
-      pose.fh = { x: 48, y: -62 };
-    } else if (p.comboStep === 2) {
-      bodyLean = 0.18;
-      pose.fe = { x: 24, y: -66 };
-      pose.fh = { x: 44, y: -68 };
-      pose.be = { x: 18, y: -58 };
-      pose.bh = { x: 40, y: -56 };
-    } else {
-      bodyLean = -0.14;
-      pose.fk = { x: 26, y: -46 };
-      pose.ff = { x: 46, y: -50 };
-      pose.fe = { x: 20, y: -72 };
-      pose.fh = { x: 32, y: -86 };
-    }
-  } else if (p.state === 'special') {
-    const spin = Math.sin(time * 42);
-    pose.fk = { x: spin * 24, y: -36 };
-    pose.ff = { x: spin * 46, y: -32 };
-    pose.fe = { x: spin * 26, y: -62 };
-    pose.fh = { x: spin * 46, y: -62 };
+  if (p.state === 'attack') {
+    lungeX = p.comboStep === 3 ? 22 : 14;
+    tilt = p.comboStep === 3 ? -0.1 : 0.12;
+    scaleX = 1.09;
+    scaleY = 0.96;
+  } else if (p.state === 'dashKick' || p.state === 'jumpKick') {
+    lungeX = 18;
+    tilt = -0.26;
+    scaleX = 1.12;
+    scaleY = 0.94;
   } else if (p.state === 'hurt') {
-    bodyLean = -0.24;
-    pose.fe = { x: 8, y: -62 };
-    pose.fh = { x: 16, y: -74 };
+    lungeX = -10;
+    tilt = -0.18;
   }
 
-  ctx.save();
-  ctx.rotate(bodyLean);
+  const heroH = p.def.id === 'knox' ? 124 : p.def.id === 'vega' ? 114 : 118;
 
-  drawBrawlerBody(
-    ctx,
-    {
-      bulky,
-      jacket: colors.jacket,
-      jacketHi: colors.jacketHi,
-      shirt: colors.shirt,
-      pants: colors.pants,
-      skin: colors.skin,
-      hair: colors.hair,
-      accent: colors.accent,
-      shoes: colors.shoes,
-      sleeve: p.def.id === 'tariq' ? colors.jacket : colors.skin,
-      style: p.def.id,
-    },
-    pose,
-    bob,
-    flash,
-    time
-  );
+  if (spriteImg) {
+    drawPixelSprite(ctx, spriteImg, heroH, { bob, tilt, lungeX, scaleX, scaleY, flash });
+  }
 
+  // Weapon in hand
   if (p.weapon && p.state !== 'knockdown') {
-    drawWeaponIcon(ctx, p.weapon.kind, pose.fh.x + 2, pose.fh.y - bob, 1, 1.05);
+    drawWeaponIcon(ctx, p.weapon.kind, 34 + lungeX, -68 - bob, 1, 1.1);
   }
 
-  if ((p.state === 'attack' || p.state === 'dashKick' || p.state === 'jumpKick') && p.stateTimer > 0.08) {
-    ctx.strokeStyle = 'rgba(255, 232, 110, 0.85)';
-    ctx.lineWidth = 5;
+  // Kinetic CPS-1 punch / kick slash arc
+  if ((p.state === 'attack' || p.state === 'dashKick' || p.state === 'jumpKick') && p.stateTimer > 0.06) {
+    ctx.strokeStyle = p.comboStep === 3 ? 'rgba(255, 140, 40, 0.92)' : 'rgba(255, 236, 120, 0.88)';
+    ctx.lineWidth = p.comboStep === 3 ? 8 : 5;
     ctx.beginPath();
-    ctx.arc(18, -50, 38, -0.7, 0.8);
+    ctx.arc(24 + lungeX, -60 - bob, p.comboStep === 3 ? 46 : 36, -0.85, 0.85);
     ctx.stroke();
   }
 
   ctx.restore();
-  ctx.restore();
 }
 
-export function drawEnemy(ctx, e, time) {
+export function drawEnemy(ctx, e, time, images = {}) {
   const x = e.x;
   const y = e.y;
   const z = e.z;
@@ -656,112 +626,99 @@ export function drawEnemy(ctx, e, time) {
   const sc = e.scale || 1;
 
   const shadowScale = Math.max(0.55, 1 - z / 240);
-  drawShadow(ctx, x, y + 4, (e.isDino ? 38 : 28) * sc * shadowScale, 10 * sc * shadowScale);
+  drawShadow(ctx, x, y + 4, (e.isDino ? 46 : 32) * sc * shadowScale, 11 * sc * shadowScale);
 
   if (e.dead && Math.floor(time * 18) % 2 === 0) return;
+
+  const spriteImg = images[`assets/sprite_${e.type}.png`];
 
   ctx.save();
   ctx.translate(x, y - z);
 
+  // Boss enraged aura
   if (e.enraged) {
-    const grad = ctx.createRadialGradient(0, -56 * sc, 10, 0, -56 * sc, 90);
-    grad.addColorStop(0, 'rgba(255, 120, 30, 0.55)');
+    const grad = ctx.createRadialGradient(0, -64 * sc, 12, 0, -64 * sc, 96);
+    grad.addColorStop(0, 'rgba(255, 120, 30, 0.6)');
     grad.addColorStop(1, 'rgba(217, 30, 20, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, -56 * sc, 90, 0, Math.PI * 2);
+    ctx.arc(0, -64 * sc, 96, 0, Math.PI * 2);
     ctx.fill();
   }
 
+  // Telegraph ring before heavy / boss strike
   if (e.telegraph > 0) {
     ctx.strokeStyle = Math.floor(time * 24) % 2 === 0 ? '#ffe169' : '#ff3b2f';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(0, -52 * sc, 46 * sc, 0, Math.PI * 2);
+    ctx.arc(0, -60 * sc, 52 * sc, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   if (e.state === 'knockdown') {
     ctx.rotate(-f * Math.PI * 0.48);
-    ctx.translate(0, -16);
+    ctx.translate(0, -22);
   }
 
-  ctx.scale(f * sc, sc);
+  ctx.scale(f, 1);
 
   const flash = e.hitFlash > 0;
-  const walk = (Math.abs(e.vx) > 8 || Math.abs(e.vy) > 8) ? Math.sin(time * 11) : 0;
-  const bob = Math.abs(walk) * 3;
+  const isMoving = Math.abs(e.vx) > 8 || Math.abs(e.vy) > 8;
+  const walk = isMoving ? Math.sin(time * 12) : 0;
+  const bob = isMoving ? Math.abs(walk) * 5 : Math.sin(time * 5) * 1.5;
 
-  if (e.type === 'raptor' || e.type === 'boss3') {
-    drawDinosaurSprite(ctx, e, time, walk, bob, flash);
-    ctx.restore();
-    return;
-  }
-  if (e.type === 'triceratops') {
-    drawTriceratopsSprite(ctx, e, time, walk, bob, flash);
-    ctx.restore();
-    return;
-  }
-
-  const palettes = {
-    punk: { jacket: '#7d2424', jacketHi: '#ad3b3b', shirt: '#d6c8a8', pants: '#27313d', skin: '#dca074', hair: '#e85d24', accent: '#f5b82e', shoes: '#1b1d24' },
-    knife: { jacket: '#233b52', jacketHi: '#3d658a', shirt: '#b82525', pants: '#1f232b', skin: '#e0aa82', hair: '#1d1c21', accent: '#5ef2e3', shoes: '#2b2220' },
-    bruiser: { jacket: '#4d3a2c', jacketHi: '#755944', shirt: '#d99866', pants: '#364759', skin: '#d99866', hair: '#2a221d', accent: '#d93829', shoes: '#29221d' },
-    gunner: { jacket: '#455438', jacketHi: '#698055', shirt: '#2b3026', pants: '#2a2d33', skin: '#d89b6e', hair: '#1f1c18', accent: '#e08e26', shoes: '#222429' },
-    boss1: { jacket: '#3b2420', jacketHi: '#6b4038', shirt: '#8f291c', pants: '#22262e', skin: '#d18e62', hair: '#1a1514', accent: '#f5a623', shoes: '#1a1c21' },
-    boss2: { jacket: '#b81d24', jacketHi: '#e8434a', shirt: '#1a1c22', pants: '#252129', skin: '#e6ae84', hair: '#f0d78c', accent: '#5ef2e3', shoes: '#17151a' },
-  };
-  const pal = palettes[e.type] || palettes.punk;
-  const bulky = e.type === 'bruiser' || e.type === 'boss1' ? 1.24 : e.type === 'boss2' ? 0.92 : 1.02;
-
-  const pose = {
-    fk: { x: 15 + walk * 11, y: -21 },
-    ff: { x: 14 + walk * 16, y: -2 },
-    bk: { x: -11 - walk * 11, y: -21 },
-    bf: { x: -15 - walk * 16, y: -2 },
-    fe: { x: 20, y: -54 },
-    fh: { x: 28, y: -60 },
-    be: { x: -18, y: -54 },
-    bh: { x: -8, y: -56 },
-  };
+  let tilt = isMoving ? walk * 0.05 : 0;
+  let lungeX = 0;
+  let scaleX = 1;
+  let scaleY = 1;
 
   if (e.state === 'attack') {
-    pose.fe = { x: 28, y: -60 };
-    pose.fh = { x: 46, y: -60 };
+    lungeX = 18;
+    tilt = 0.13;
+    scaleX = 1.1;
+    scaleY = 0.95;
   } else if (e.state === 'hurt') {
-    pose.fe = { x: 6, y: -62 };
-    pose.fh = { x: 12, y: -72 };
+    lungeX = -10;
+    tilt = -0.16;
   }
 
-  drawBrawlerBody(
-    ctx,
-    {
-      bulky,
-      jacket: pal.jacket,
-      jacketHi: pal.jacketHi,
-      shirt: pal.shirt,
-      pants: pal.pants,
-      skin: pal.skin,
-      hair: pal.hair,
-      accent: pal.accent,
-      shoes: pal.shoes,
-      sleeve: e.type === 'boss2' || e.type === 'gunner' ? pal.jacket : pal.skin,
-      style: e.type,
-    },
-    pose,
-    bob,
-    flash,
-    time
-  );
+  const baseHeights = {
+    punk: 120,
+    knife: 114,
+    bruiser: 128,
+    gunner: 116,
+    raptor: 104,
+    triceratops: 102,
+    boss1: 146,
+    boss2: 124,
+    boss3: 158,
+  };
+  const targetH = baseHeights[e.type] || 116;
 
-  if (e.type === 'knife') {
-    drawWeaponIcon(ctx, 'knife', pose.fh.x, pose.fh.y - bob, 1, 0.92);
-  } else if (e.type === 'gunner') {
-    drawWeaponIcon(ctx, 'shotgun', pose.fh.x - 4, pose.fh.y - bob, 1, 0.95);
-  } else if (e.type === 'boss1') {
-    drawWeaponIcon(ctx, 'chain', pose.fh.x, pose.fh.y - bob, 1, 1.05);
-  } else if (e.type === 'boss2') {
-    drawWeaponIcon(ctx, 'tonfa', pose.fh.x, pose.fh.y - bob, 1, 1.0);
+  if (spriteImg) {
+    drawPixelSprite(ctx, spriteImg, targetH, { bob, tilt, lungeX, scaleX, scaleY, flash });
+  }
+
+  // Villain / Boss held weapons
+  if (e.state !== 'knockdown') {
+    if (e.type === 'knife') {
+      drawWeaponIcon(ctx, 'knife', 34 + lungeX, -66 - bob, 1, 1.0);
+    } else if (e.type === 'gunner') {
+      drawWeaponIcon(ctx, 'shotgun', 28 + lungeX, -66 - bob, 1, 1.05);
+    } else if (e.type === 'boss1') {
+      drawWeaponIcon(ctx, 'chain', 42 + lungeX, -76 - bob, 1, 1.2);
+    } else if (e.type === 'boss2') {
+      drawWeaponIcon(ctx, 'tonfa', 36 + lungeX, -68 - bob, 1, 1.1);
+    }
+  }
+
+  // Attack swing arc for enemies/bosses
+  if (e.state === 'attack' && e.stateTimer > 0.12) {
+    ctx.strokeStyle = e.isBoss ? 'rgba(255, 86, 48, 0.9)' : 'rgba(255, 224, 102, 0.8)';
+    ctx.lineWidth = e.isBoss ? 7 : 4;
+    ctx.beginPath();
+    ctx.arc(26 + lungeX, -62 - bob, e.isBoss ? 52 : 34, -0.75, 0.75);
+    ctx.stroke();
   }
 
   ctx.restore();

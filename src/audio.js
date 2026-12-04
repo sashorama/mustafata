@@ -250,6 +250,26 @@ class ArcadeAudio {
       this.bgmTimer = null;
     }
   }
+
+  // Fully stop music and forget the track (so toggling sound on menus stays silent).
+  clearBgm() {
+    this.stopBgm();
+    this.currentTrack = null;
+    this.suspendedTrack = null;
+  }
+
+  // Pause music (pause menu / continue screen) and remember the track to resume later.
+  pauseBgm() {
+    if (this.currentTrack) this.suspendedTrack = this.currentTrack;
+    this.stopBgm();
+    this.currentTrack = null;
+  }
+
+  resumeBgm() {
+    const track = this.suspendedTrack;
+    this.suspendedTrack = null;
+    if (track) this.playBgm(track);
+  }
 }
 
 export const audio = new ArcadeAudio();

@@ -86,7 +86,7 @@ const engine = new BeatEmUpEngine(canvas, {
 });
 
 // Preload all generated arcade artwork
-engine.preloadAssets();
+const assetsReady = engine.preloadAssets();
 
 // Header controls
 btnCrt.addEventListener('click', () => {
@@ -134,9 +134,16 @@ document.getElementById('btnBackTitle').addEventListener('click', () => {
 
 document.getElementById('btnConfirmHero').addEventListener('click', startSelectedHero);
 
-function startSelectedHero() {
+let startingGame = false;
+async function startSelectedHero() {
+  if (startingGame || activeScreen !== 'select') return;
+  startingGame = true;
   audio.init();
   audio.play('coin');
+  // Wait for sprites so fighters are never invisible on slow connections.
+  await assetsReady;
+  startingGame = false;
+  if (activeScreen !== 'select') return;
   showScreen('playing');
   engine.startNewGame(heroOrder[selectedHeroIdx]);
 }
@@ -150,6 +157,8 @@ document.getElementById('btnResume').addEventListener('click', () => {
 document.getElementById('btnRestartStage').addEventListener('click', () => {
   showScreen('playing');
   engine.loadStage(engine.stageIndex, true);
+  audio.clearBgm();
+  audio.suspendedTrack = engine.stage.bgm;
   engine.setPaused(false);
 });
 
@@ -197,6 +206,9 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
 
+  // Ignore OS key auto-repeat outside gameplay so held keys can't skip menus.
+  if (e.repeat && activeScreen !== 'playing') return;
+
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (activeScreen === 'playing' || activeScreen === 'pause') {
       togglePause();
@@ -229,4 +241,10 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   engine.onKeyUp(e.code);
+});
+
+// Prevent stuck keys when the tab/window loses focus.
+window.addEventListener('blur', () => engine.releaseAllKeys());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && activeScreen === 'playing') togglePause();
 });

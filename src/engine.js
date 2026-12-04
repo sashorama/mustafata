@@ -157,8 +157,14 @@ export class BeatEmUpEngine {
     this.loadStage(0, true);
     this.running = true;
     this.paused = false;
+    this.startLoop();
+  }
+
+  startLoop() {
+    // Token guards against duplicate rAF loops after restarts / continues.
+    const token = (this.loopToken = (this.loopToken || 0) + 1);
     this.lastFrame = performance.now();
-    requestAnimationFrame((t) => this.loop(t));
+    requestAnimationFrame((t) => this.loop(t, token));
   }
 
   loadStage(idx, resetPlayerHp = true) {
@@ -212,6 +218,7 @@ export class BeatEmUpEngine {
     if (this.credits <= 0) return false;
     this.credits--;
     this.lives = 2;
+    this.stageTimer = 99;
     this.player.hp = this.player.maxHp;
     this.player.state = 'idle';
     this.player.invuln = 2.6;
@@ -221,21 +228,34 @@ export class BeatEmUpEngine {
     this.running = true;
     audio.play('coin');
     this.addPopup(this.player.x, this.player.y - 90, 'FIGHT ON!', '#ffe169', 22);
-    this.lastFrame = performance.now();
-    requestAnimationFrame((t) => this.loop(t));
+    audio.resumeBgm();
+    this.startLoop();
     return true;
   }
 
   setPaused(p) {
+    if (this.paused === p) return;
     this.paused = p;
-    if (!p && this.running) {
+    if (p) {
+      audio.pauseBgm();
+      this.releaseAllKeys();
+    } else if (this.running) {
       this.lastFrame = performance.now();
+      audio.resumeBgm();
     }
   }
 
   stop() {
     this.running = false;
-    audio.stopBgm();
+    this.paused = false;
+    this.loopToken = (this.loopToken || 0) + 1;
+    audio.clearBgm();
+  }
+
+  releaseAllKeys() {
+    this.keys.clear();
+    this.justPressed.clear();
+    if (this.player) this.player.dashing = false;
   }
 
   onKeyDown(code) {
@@ -266,17 +286,19 @@ export class BeatEmUpEngine {
     }
   }
 
-  loop(now) {
-    if (!this.running) return;
+  loop(now, token) {
+    if (!this.running || token !== this.loopToken) return;
     const rawDt = Math.min(0.05, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
 
+    let consumedInput = false;
     if (!this.paused) {
-      this.update(rawDt);
+      consumedInput = this.update(rawDt) !== false;
     }
     this.render();
-    this.justPressed.clear();
-    requestAnimationFrame((t) => this.loop(t));
+    // Keep presses buffered through hitstop so inputs are never swallowed.
+    if (consumedInput || this.paused) this.justPressed.clear();
+    requestAnimationFrame((t) => this.loop(t, token));
   }
 
   update(dt) {
@@ -284,7 +306,7 @@ export class BeatEmUpEngine {
 
     if (this.hitstop > 0) {
       this.hitstop -= dt;
-      return;
+      return false;
     }
 
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 32);
@@ -299,6 +321,10 @@ export class BeatEmUpEngine {
     // Stage countdown
     if (!this.stageCleared && this.stageIntroTimer <= 0) {
       this.stageTimer = Math.max(0, this.stageTimer - dt * 0.45);
+      if (this.stageTimer <= 0) {
+        this.onTimeOver();
+        if (!this.running) return true;
+      }
     }
 
     this.updateAmbientParticles(dt);
@@ -318,7 +344,7 @@ export class BeatEmUpEngine {
           this.loadStage(this.stageIndex + 1, false);
         } else {
           this.running = false;
-          audio.stopBgm();
+          audio.clearBgm();
           this.cb.onVictory(this.score);
         }
       }
@@ -365,14 +391,18 @@ export class BeatEmUpEngine {
     }
 
     // Desperation Special (can cancel out of hurt or idle/walk!)
-    if (spcPress && p.state !== 'knockdown' && p.state !== 'special') {
+    if (p.specialCd > 0) p.specialCd -= dt;
+    // Special costs HP and has a cooldown so it cannot be chained into permanent invulnerability.
+    if (spcPress && p.state !== 'knockdown' && p.state !== 'special' && !(p.specialCd > 0) && p.hp > 10) {
       p.state = 'special';
       p.stateTimer = 0.48;
-      p.invuln = 0.72;
+      p.stateDur = 0.48;
+      p.specialCd = 0.9;
+      p.invuln = Math.max(p.invuln, 0.5);
       p.vx = 0;
       p.vy = 0;
       p.hasHitThisSwing.clear();
-      if (p.hp > 14) p.hp -= 10;
+      p.hp -= 10;
       audio.play('special');
       this.shake = 10;
       this.addPopup(p.x, p.y - 102, p.def.specialName + '!', '#ffe169', 18);
@@ -488,8 +518,10 @@ export class BeatEmUpEngine {
     this.tryPickupNearby(false);
 
     // Check active melee hitboxes
+    // Punches only connect during the strike phase (not the wind-up pose).
+    const atkProgress = p.stateDur > 0 ? 1 - p.stateTimer / p.stateDur : 1;
     if (
-      p.state === 'attack' ||
+      (p.state === 'attack' && atkProgress >= 0.2 && atkProgress <= 0.8) ||
       p.state === 'jumpKick' ||
       p.state === 'dashKick' ||
       p.state === 'special'
@@ -702,6 +734,8 @@ export class BeatEmUpEngine {
     let landed = false;
     for (const e of this.enemies) {
       if (e.dead || p.hasHitThisSwing.has(e.id)) continue;
+      // Grounded, downed enemies can't be juggled forever (special still hits).
+      if (!isSpecial && e.state === 'knockdown' && e.z <= 0) continue;
       const dx = e.x - p.x;
       const dy = Math.abs(e.y - p.y);
       const inFront = isSpecial
@@ -815,6 +849,30 @@ export class BeatEmUpEngine {
     }
   }
 
+  onTimeOver() {
+    const p = this.player;
+    this.stageTimer = 99;
+    this.addPopup(p.x, p.y - 120, 'TIME OVER!', '#ff4d4d', 24);
+    p.invuln = 0;
+    p.hp = 0;
+    this.handlePlayerDeath();
+  }
+
+  handlePlayerDeath() {
+    const p = this.player;
+    if (this.lives > 0) {
+      this.lives--;
+      p.hp = p.maxHp;
+      p.invuln = 2.4;
+      this.addPopup(p.x, p.y - 110, 'EXTRA LIFE!', '#ffe169', 20);
+    } else {
+      this.running = false;
+      audio.pauseBgm();
+      this.releaseAllKeys();
+      this.cb.onGameOver(this.score, this.credits);
+    }
+  }
+
   damagePlayer(dmg, knockDir, heavy = false) {
     const p = this.player;
     if (p.invuln > 0 || p.state === 'special') return;
@@ -839,17 +897,7 @@ export class BeatEmUpEngine {
       p.vx = knockDir * 120;
     }
 
-    if (p.hp <= 0) {
-      if (this.lives > 0) {
-        this.lives--;
-        p.hp = p.maxHp;
-        p.invuln = 2.4;
-        this.addPopup(p.x, p.y - 110, 'EXTRA LIFE!', '#ffe169', 20);
-      } else {
-        this.running = false;
-        this.cb.onGameOver(this.score, this.credits);
-      }
-    }
+    if (p.hp <= 0) this.handlePlayerDeath();
   }
 
   updateZoneLogic() {
@@ -993,6 +1041,7 @@ export class BeatEmUpEngine {
       }
 
       if (e.state === 'hurt' || e.state === 'knockdown') {
+        e.pendingHit = 0; // getting hit interrupts the enemy's swing
         e.x += e.vx * dt;
         e.vx *= 0.88;
         e.vy = 0;
@@ -1009,6 +1058,10 @@ export class BeatEmUpEngine {
       if (e.state === 'attack') {
         e.x += e.vx * dt;
         e.vx *= 0.9;
+        if (e.pendingHit > 0) {
+          e.pendingHit -= dt;
+          if (e.pendingHit <= 0) this.resolveEnemyMeleeHit(e);
+        }
         continue;
       }
 
@@ -1096,10 +1149,16 @@ export class BeatEmUpEngine {
       e.vx = e.facing * 260;
     }
 
-    // Immediate melee hit check
+    // Melee damage lands at the swing's active frame, giving the player a reaction window.
+    e.pendingHit = e.stateDur * 0.4;
+  }
+
+  resolveEnemyMeleeHit(e) {
+    const p = this.player;
+    if (e.dead) return;
     if (Math.abs(p.x - e.x) < e.range + 16 && Math.abs(p.y - e.y) < 34 && p.z < 42) {
       const heavy = e.isBoss || e.type === 'bruiser' || e.type === 'triceratops';
-      this.damagePlayer(e.damage, e.facing, heavy);
+      this.damagePlayer(e.damage, p.x >= e.x ? 1 : -1, heavy);
     }
   }
 
